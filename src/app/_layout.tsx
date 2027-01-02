@@ -138,8 +138,8 @@ export default function Layout() {
             contentStyle: { backgroundColor: theme.page },
             // Safari keeps the browser version's own arrow in its first colour when the page changes.
             ...(Platform.OS === 'web' && {
-              headerLeft: ({ canGoBack, ...button }) => canGoBack && (
-                <HeaderBackButton {...button} accessibilityLabel={text.back(button.label)} style={styles.back} onPress={router.back} backImage={({ tintColor }) => <ArrowLeft color={tintColor} size={24} />} />
+              headerLeft: ({ canGoBack, ...button }) => (
+                <HeaderBackButton {...button} accessibilityLabel={text.back(button.label)} style={styles.back} onPress={canGoBack ? router.back : () => router.replace('/')} backImage={({ tintColor }) => <ArrowLeft color={tintColor} size={24} />} />
               ),
             }),
           }}

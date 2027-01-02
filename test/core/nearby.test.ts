@@ -29,12 +29,13 @@ test('the shortlist is the commonest species that have a photo', () => {
   expect(kept.map((e) => e.taxon.id)).not.toContain(vulgaris.id);
 });
 
-test('a practice shortlist always holds the species to find, and there is none without it', () => {
-  const found = [...Array.from({ length: 12 }, (_, i) => entry(other(100 + i), 30 - i)), entry(germanica, 1, false)];
+test('a practice shortlist always holds the species to find, and there is none without it or its photo', () => {
+  const found = [...Array.from({ length: 12 }, (_, i) => entry(other(100 + i), 30 - i)), entry(germanica, 1)];
   const kept = shortlist(found, 'practice', germanica)!;
   expect(kept).toHaveLength(SHORTLIST);
   expect(kept.at(-1)!.taxon).toEqual(germanica);
   expect(shortlist(found, 'practice', vulgaris)).toBeNull();
+  expect(shortlist([...found.slice(0, -1), entry(germanica, 1, false)], 'practice', germanica)).toBeNull();
 });
 
 test('a practice record with fewer than three other species to choose from has no shortlist', () => {

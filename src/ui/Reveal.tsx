@@ -8,7 +8,7 @@ import type { ChecklistEntry, Photo } from '../core/types';
 import { text } from '../text';
 import { focus, type Picture } from './questions';
 import { T } from './primitives';
-import { plainName, TaxonName } from './TaxonName';
+import { nameBeside, plainName, TaxonName } from './TaxonName';
 import { space, useLayout } from './theme';
 
 /** A keyframe given as `entering` would keep the size it had on the web, also after the phone is turned. */
@@ -25,8 +25,8 @@ const namedBy = ({ question: { observation, species } }: Asked) =>
     .filter((i) => i.current && (i.taxon.id === species.id || i.taxon.ancestors.includes(species.id)))
     .map((i) => i.login)).size;
 
-export const verdict = ({ question, matched }: Asked) =>
-  (matched ? text.round.yes : text.round.thisIs)(plainName(question.species));
+export const verdict = ({ question, pick, matched }: Asked) =>
+  (matched ? text.round.yes : text.round.thisIs)(nameBeside(question.species, matched ? null : pick));
 
 /** What the answer was, with the species it is next to the one that was picked or could have been, both at the same size. */
 export function Reveal({ asked, picture }: { asked: Asked; picture: Pictures }) {

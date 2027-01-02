@@ -1,5 +1,5 @@
 import { expect, type Locator } from '@playwright/test';
-import { test } from './inaturalist';
+import { fillStorage, test } from './inaturalist';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -52,7 +52,7 @@ for (const [screen, viewport] of Object.entries({ 'small phone': { width: 375, h
       expect(name.y + name.height).toBeLessThanOrEqual((await page.getByTestId(button).boundingBox())!.y);
       return name.x;
     };
-    const names = await choices.allInnerTexts();
+    const names = (await choices.allInnerTexts()).map((both) => both.split('\n')[0]!);
     for (const button of ['show-me', 'next']) {
       await expect(async () => {
         expect(await above(button, names[0]!)).toBeLessThan(await above(button, names[1]!));
@@ -70,7 +70,46 @@ test('the first round leads to learning a group', async ({ page }) => {
   }
   await page.getByTestId('choose-group').click();
   await expect(page.getByText('What do you want to learn?')).toBeVisible();
+  await expect(page.getByTestId('group-unnamed').filter({ visible: true })).toHaveCount(0);
   await page.getByTestId('group-Aves').last().click();
+  await expect(page.getByRole('radiogroup')).toHaveCount(1);
   await page.getByTestId('learn').click();
   await expect(page).toHaveURL(/round\?feed=/);
+});
+
+test('the way back leads home after the first round, and home shows the species matched there', async ({ page }) => {
+  await page.goto('./');
+  await page.getByTestId('choice-43335').click();
+  for (let i = 0; i < 7; i++) {
+    await page.getByTestId('next').click();
+    await page.getByTestId('show-me').click();
+  }
+  await page.getByTestId('next').click();
+  await page.getByTestId('choose-group').click();
+  await page.getByRole('link', { name: 'Namely Wild, back' }).click();
+  await expect(page.getByText('You matched 1 species')).toBeVisible();
+  await expect(page.getByTestId('met').getByLabel(/, matched$/)).toHaveCount(1);
+  await expect(page.getByTestId('wall').getByLabel(/, matched$/)).toHaveCount(0);
+});
+
+test('on a full phone the way back from the first round still leads home, and not to the round again', async ({ page }) => {
+  await page.goto('./manifest.json');
+  await page.addInitScript(fillStorage);
+  await page.goto('./');
+  await page.getByTestId('close-round').click();
+  await expect(page.getByTestId('start').filter({ visible: true })).toBeVisible();
+  await expect(page.getByTestId('close-round')).toHaveCount(0);
+});
+
+test('a choice made in the full form does not count in the short one', async ({ page }) => {
+  await page.goto('./new');
+  await page.getByTestId('group-Aves').last().click();
+  await page.getByRole('radio', { name: 'Listed as threatened' }).click();
+  await page.getByTestId('download').click();
+  await expect(page).toHaveURL(/pack\//);
+  await page.goto('./new?learn=1');
+  await page.getByTestId('group-Aves').last().click();
+  const asked = page.waitForRequest((r) => r.url().includes('/v2/observations?'));
+  await page.getByTestId('download').click();
+  expect(new URL((await asked).url()).searchParams.has('threatened')).toBe(false);
 });

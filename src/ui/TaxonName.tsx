@@ -11,6 +11,9 @@ const italic = (t: Taxon) => t.rankLevel > 0 && t.rankLevel <= GENUS;
 
 export const plainName = (t: Taxon) => t.common ?? t.name;
 
+/** Its name beside another species: two of them can share a common name, such as "Guacamaya roja" in Spanish. */
+export const nameBeside = (t: Taxon, other: Taxon | null) => (other && plainName(t) === plainName(other) ? t.name : plainName(t));
+
 /** Has a screen reader say a common name as its own language does: `lang` on the web, `accessibilityLanguage` on iOS. */
 export function spoken({ common, language = 'en' }: Taxon) {
   // On the web, `lang` alone would turn the layout around for a Hebrew name.

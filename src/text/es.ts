@@ -73,7 +73,7 @@ export const es: Text = {
     seeWhatHappened: 'Ver qué pasó', wait: 'Registros reales esperan un segundo nombre',
     waitText: 'La mayoría ya tiene uno. Si llegas a la misma especie por tu cuenta, el registro probablemente alcance el grado de investigación. Empieza por lo que conoces.',
     speciesToMeet: 'Especies por conocer',
-    matched: (met, all) => `Acertaste ${met} de ${all}`,
+    matched: (n) => `Acertaste ${count(n, 'especie', 'especies')}`,
     speciesNear: 'Las especies más registradas por aquí. Cada una toma su color cuando la aciertas.',
     speciesFirst: 'Las especies de tu primera ronda. Cada una toma su color cuando la aciertas.',
     matchedLabel: (species) => `${species}, ya la acertaste`,
@@ -137,7 +137,7 @@ export const es: Text = {
     nearMe: (feed) => `${feed}, cerca de mí`,
     remove: (chosen) => `Quitar ${chosen}`,
     searchLabel: (what) => `Buscar, ${what}`,
-    nothingFound: 'No hay nada con ese nombre.',
+    nothingFound: 'No hay nada con ese nombre. Prueba con menos palabras.',
   },
 
   round: {
@@ -210,6 +210,7 @@ export const es: Text = {
     untilOnline: 'Aún sin enviar. Sale cuando vuelvas a tener conexión.',
     untilNext: 'Aún sin enviar. Sale cuando nombres el siguiente o te vayas.',
     byItself: 'Aún sin enviar. Sale solo.',
+    lastPhoto: (said) => `Foto anterior: ${said}`,
     firstName: (species) => `${species}. El tuyo es el primer nombre.`,
     sameName: (species) => `${species}. El primer nombre dice lo mismo.`,
     tookItTo: (species, rank) => `${species}. Lo llevaste hasta ${rankName(rank)}.`,

@@ -58,9 +58,9 @@ export default function KnowAGroup() {
       const last = saved ? JSON.parse(saved) as Setup : START;
       // Another version of the app may have saved a choice that this one does not have.
       if (!(last.records in RECORDS)) last.records = START.records;
-      setSetup(isGroup(group) ? { ...last, what: { group } } : last);
+      setSetup({ ...last, what: isGroup(group) ? { group } : learn === '1' ? null : last.what });
     });
-  }, [store, group]);
+  }, [store, group, learn]);
 
   if (!setup) return null;
   const { what } = setup;
@@ -87,7 +87,9 @@ function Form({ setup, change, learn }: {
   const taxa = useFinder(async (q) =>
     (await api.searchTaxa(q)).map((t) => ({ id: t.id, label: plainName(t), detail: text.ranked(t.rank).join(t.name) })));
   const places = useFinder((q) => api.searchPlaces(q));
-  const { what, where, records, order, trip = null } = setup;
+  // Only the group and the place are asked of a learner, so nothing else chosen earlier may count unseen.
+  const asked = learn ? { ...START, what: setup.what, where: setup.where } : setup;
+  const { what, where, records, order, trip = null } = asked;
   const set = (part: Partial<Setup>) => { change(part); setProblem(null); };
 
   const column = Math.min(width, 640) - 2 * space.l;
@@ -109,7 +111,7 @@ function Form({ setup, change, learn }: {
         setProblem(text.begin.noPosition);
         return;
       }
-      const id = await beginFeed(nameOf(what), filterOf(setup, near, kind), kind);
+      const id = await beginFeed(nameOf(what), filterOf(asked, near, kind), kind);
       if (!id) {
         setProblem(kind === 'practice' ? text.begin.noneToLearn
           : order === 'waited' ? text.begin.noneWaited
@@ -139,8 +141,11 @@ function Form({ setup, change, learn }: {
         <Page>
           <T as="title">{learn ? text.begin.learnTitle : text.begin.title}</T>
           <Finder label={text.begin.searchGroup} chosen={null} finder={taxa} onChoose={(taxon) => { if (taxon) set({ what: { taxon } }); }} />
+          {learn ? null : (
+            <Finder label={text.begin.searchPlace} chosen={null} finder={places} onChoose={(place) => { if (place) set({ what: { group: 'any' }, where: { kind: 'place', place } }); }} />
+          )}
           <View style={[styles.wrap, { gap: space.m }]}>
-            {GROUP_KEYS.map((g) => <GroupTile key={g} group={g} width={tile} onPress={() => set({ what: { group: g } })} />)}
+            {GROUP_KEYS.filter((g) => !learn || g !== 'unnamed').map((g) => <GroupTile key={g} group={g} width={tile} onPress={() => set({ what: { group: g } })} />)}
           </View>
         </Page>
       </>
@@ -180,7 +185,7 @@ function Form({ setup, change, learn }: {
             <Finder label={text.begin.searchPlace} chosen={where.place} finder={places} onChoose={(place) => set({ where: { kind: 'place', place } })} />
           ) : null}
         </Part>
-        {unnamed(what) ? null : (
+        {learn || unnamed(what) ? null : (
           <Part title={text.begin.which}>
             <View style={styles.wrap} accessibilityRole="radiogroup">
               {(Object.keys(RECORDS) as (keyof typeof RECORDS)[]).map((r) => (
@@ -190,26 +195,30 @@ function Form({ setup, change, learn }: {
             <T>{RECORDS[records].says}</T>
           </Part>
         )}
-        <Part title={text.begin.first}>
-          <View style={styles.wrap} accessibilityRole="radiogroup">
-            {(Object.keys(ORDERS) as (keyof typeof ORDERS)[]).map((o) => (
-              <Chip key={o} label={ORDERS[o]} selected={order === o} onPress={() => set({ order: o })} />
-            ))}
-          </View>
-          {order === 'newest' ? (
-            <T as="small" tone="quiet">{text.begin.newestNote}</T>
-          ) : null}
-        </Part>
-        <Part title={text.begin.howMany}>
-          <View style={styles.wrap} accessibilityRole="radiogroup">
-            {TRIPS.map((t) => (
-              <Chip key={t} label={t ? text.begin.forATrip(t) : text.begin.aFew} selected={trip === t} onPress={() => set({ trip: t })} />
-            ))}
-          </View>
-          <T>
-            {trip ? text.begin.tripText(trip * MB_EACH) : text.begin.aFewText}
-          </T>
-        </Part>
+        {learn ? null : (
+          <>
+            <Part title={text.begin.first}>
+              <View style={styles.wrap} accessibilityRole="radiogroup">
+                {(Object.keys(ORDERS) as (keyof typeof ORDERS)[]).map((o) => (
+                  <Chip key={o} label={ORDERS[o]} selected={order === o} onPress={() => set({ order: o })} />
+                ))}
+              </View>
+              {order === 'newest' ? (
+                <T as="small" tone="quiet">{text.begin.newestNote}</T>
+              ) : null}
+            </Part>
+            <Part title={text.begin.howMany}>
+              <View style={styles.wrap} accessibilityRole="radiogroup">
+                {TRIPS.map((t) => (
+                  <Chip key={t} label={t ? text.begin.forATrip(t) : text.begin.aFew} selected={trip === t} onPress={() => set({ trip: t })} />
+                ))}
+              </View>
+              <T>
+                {trip ? text.begin.tripText(trip * MB_EACH) : text.begin.aFewText}
+              </T>
+            </Part>
+          </>
+        )}
       </Page>
     </>
   );

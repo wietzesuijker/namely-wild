@@ -19,10 +19,12 @@ export type HomeState = {
   hero: Hero | null;
   /** `lacks` is what the next few records still need to show, whatever the connection. */
   feeds: { pack: Pack; photos: string[]; lacks: WantedPhoto[] }[];
-  /** The species around the newest feed, or those of the first round, the commonest first. */
-  species: Species[];
+  /** The species matched in rounds, the latest first, as far as a photo of them is here. `matched` counts them all. */
+  met: Species[];
+  matched: number;
+  /** Not matched yet: the species around the newest feed, or those of the first round, the commonest first. */
+  toMeet: Species[];
   speciesNear: boolean;
-  matched: ReadonlySet<number>;
   /** Names given that are still on this phone. */
   ready: DecisionRecord[];
   /** How many of them wait for another look instead. */
@@ -66,7 +68,7 @@ async function heroOf(store: Store, packs: Pack[]): Promise<Hero | null> {
 async function speciesAround(store: Store, hero: Hero | null): Promise<Species[] | null> {
   const uuid = hero?.pack && (hero.kind === 'name' ? hero.observation.uuid : hero.question.observation.uuid);
   const near = uuid ? await store.nearby(uuid) : null;
-  return near && near.species.length > 1 ? near.species.slice(0, WALL) : null;
+  return near && near.species.length > 1 ? near.species : null;
 }
 
 export async function loadHome(store: Store): Promise<HomeState> {
@@ -76,8 +78,9 @@ export async function loadHome(store: Store): Promise<HomeState> {
   const hero = await heroOf(store, packs);
   const first = hero && (hero.kind === 'name' ? hero.observation : hero.question.observation).photos[0];
   const leads = first && (await store.photoUris()).get(first.id);
-  const [near, feeds] = await Promise.all([
-    speciesAround(store, hero),
+  const met = practised.map((p) => p.taxon.id);
+  const [near, starter, seen, feeds] = await Promise.all([
+    speciesAround(store, hero), starterSpecies(store), store.references(met),
     Promise.all(packs.map(async (pack) => ({
       pack, photos: (await store.packPhotos(pack.id, STRIP + 1)).filter((uri) => uri !== leads).slice(0, STRIP), lacks: await store.missingPhotos(pack.id, FEW),
     }))),
@@ -87,9 +90,9 @@ export async function loadHome(store: Store): Promise<HomeState> {
   const sent = (tally.sent ?? 0) + sending;
   return {
     hero, ready, held, sending, sent,
-    species: near ?? (await starterSpecies(store)), speciesNear: near !== null,
+    met: met.flatMap((id) => seen.get(id) ?? starter.find((s) => s.taxon.id === id) ?? []).slice(0, WALL), matched: met.length,
+    toMeet: (near ?? starter).filter((s) => !met.includes(s.taxon.id)).slice(0, WALL), speciesNear: near !== null,
     feeds,
-    matched: new Set(practised.map((p) => p.taxon.id)),
     fresh: welcomed === null && packs.length + practised.length + ready.length + held + sent === 0,
   };
 }

@@ -73,7 +73,7 @@ export const en = {
     seeWhatHappened: 'See what happened', wait: 'Real records wait for a second name',
     waitText: 'Most already have one. If you reach the same species on your own, the record will probably become research grade. Start with what you know.',
     speciesToMeet: 'Species to meet',
-    matched: (met: number, all: number) => `You have matched ${met} of ${all}`,
+    matched: (n: number) => `You matched ${count(n, 'species', 'species')}`,
     speciesNear: 'The most recorded species around here. Each gets its colour once you match it.',
     speciesFirst: 'The species in your first round. Each gets its colour once you match it.',
     matchedLabel: (species: string) => `${species}, matched`,
@@ -137,7 +137,7 @@ export const en = {
     nearMe: (feed: string) => `${feed}, near me`,
     remove: (chosen: string) => `Remove ${chosen}`,
     searchLabel: (what: string) => `Search, ${what}`,
-    nothingFound: 'Nothing found by that name.',
+    nothingFound: 'Nothing found by that name. Try fewer words.',
   },
 
   round: {
@@ -210,6 +210,8 @@ export const en = {
     untilOnline: 'Not sent yet. It goes when you are back online.',
     untilNext: 'Not sent yet. It goes once you name the next one or leave.',
     byItself: 'Not sent yet. It goes by itself.',
+    /** What was said of the photo before the one on the screen. */
+    lastPhoto: (said: string) => `Last photo: ${said}`,
     firstName: (species: string) => `${species}. Yours is the first name.`,
     sameName: (species: string) => `${species}. The first name says the same.`,
     tookItTo: (species: string, rank: string) => `${species}. You took it to ${rank}.`,

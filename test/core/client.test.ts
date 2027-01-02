@@ -39,6 +39,27 @@ test('one observation that cannot be read does not hide the others', async () =>
   expect(found.has(3)).toBe(false);
 });
 
+test('a record marked only with what an animal left behind is told from one that shows the animal', async () => {
+  const [EVIDENCE, ORGANISM, TRACK, GALL] = [22, 24, 26, 29];
+  const mark = (controlled_value_id: number, vote_score = 0, controlled_attribute_id = EVIDENCE) => ({ controlled_attribute_id, controlled_value_id, vote_score });
+  const signOnly = async (annotations?: unknown) => {
+    const { api, fetch } = answering(200, { total_results: 1, results: [raw(1, { annotations })] });
+    const { found } = await api.pack(pack.filter, 1, false);
+    const fields = new URL(String((fetch.mock.calls as unknown[][])[0]![0])).searchParams.get('fields');
+    expect(fields).toContain('annotations:(controlled_attribute_id:!t,controlled_value_id:!t,vote_score:!t)');
+    return found[0]?.signOnly;
+  };
+  expect(await signOnly([mark(TRACK)])).toBe(true);
+  expect(await signOnly([mark(ORGANISM), mark(TRACK)])).toBe(false);
+  expect(await signOnly([mark(ORGANISM, -1), mark(TRACK)])).toBe(true);
+  expect(await signOnly([mark(TRACK, -1)])).toBe(false);
+  expect(await signOnly([mark(GALL)])).toBe(false);
+  expect(await signOnly([mark(TRACK, 0, 1)])).toBe(false);
+  expect(await signOnly([])).toBe(false);
+  expect(await signOnly()).toBe(false);
+  expect(await signOnly([{ controlled_attribute_id: null }])).toBe(false);
+});
+
 test('the end of a feed is judged by what iNaturalist has, not by what could be read of it', async () => {
   const page = (total_results: number) =>
     answering(200, { total_results, results: [raw(1), raw(2, { uuid: '../users/me' })] }).api.pack(pack.filter, 2, false);
@@ -277,4 +298,74 @@ test('confirmed records are counted around the position, for that taxon alone', 
   expect(await api.confirmedNear({ lat: 45.5, lng: -73.6 }, 4, 200)).toBe(3);
   const asked = new URL(String((fetch.mock.calls as unknown[][])[0]![0])).searchParams;
   expect(Object.fromEntries(asked)).toMatchObject({ taxon_id: '4', lat: '45.5', lng: '-73.6', radius: '200', quality_grade: 'research' });
+});
+
+describe('species near a record whose main photo may not be shown', () => {
+  const near = (id: number, license_code: string | null) => ({
+    count: 9, taxon: { id, name: `Vespula ${id}`, rank: 'species', rank_level: 10, default_photo: { id: id * 10, url: `https://p/${id * 10}/square.jpg`, license_code } },
+  });
+  const photos = (id: number, ...licences: (string | null)[]) => ({
+    id, taxon_photos: licences.map((license_code, n) => ({ photo: { id: id * 10 + n, url: `https://p/${id * 10 + n}/square.jpg`, license_code } })),
+  });
+  const server = (answer: () => Response) => {
+    const asked: string[] = [];
+    const fetch = async (url: unknown) => {
+      const { pathname } = new URL(String(url));
+      asked.push(pathname);
+      return pathname.startsWith('/v2/taxa/') ? answer()
+        : new Response(JSON.stringify({ total_results: 3, results: [near(1, 'cc-by'), near(2, null), near(3, null)] }));
+    };
+    return { asked, api: createApi({ gapMs: 0, fetch: fetch as typeof globalThis.fetch }) };
+  };
+  const at = { lat: 45.5, lng: -73.6 };
+  const shown = async (api: ReturnType<typeof createApi>, all?: boolean) => (await api.nearby(at, null, 50, all)).map((e) => e.photo?.id ?? null);
+
+  test('get their first photo with an open licence, and are asked for once', async () => {
+    const { api, asked } = server(() => new Response(JSON.stringify({ total_results: 2, results: [photos(2, null, null, 'cc-by-nc', 'cc0'), photos(3, null)] })));
+    expect(await shown(api)).toEqual([10, 22, null]);
+    expect(await shown(api)).toEqual([10, 22, null]);
+    expect(asked.filter((path) => path.startsWith('/v2/taxa/'))).toEqual(['/v2/taxa/2,3']);
+  });
+
+  const answered = async (answer: () => Response) => {
+    const { api, asked } = server(answer);
+    expect(await shown(api)).toEqual([10, null, null]);
+    expect(await shown(api)).toEqual([10, null, null]);
+    return asked.filter((path) => path.startsWith('/v2/taxa/')).length;
+  };
+
+  test('stay without one when iNaturalist has none for them, and are not asked for again', async () => {
+    expect(await answered(() => new Response(JSON.stringify({ total_results: 0, results: [] })))).toBe(1);
+    expect(await answered(() => new Response('{}', { status: 422 }))).toBe(1);
+    expect(await answered(() => new Response('<html>'))).toBe(1);
+  });
+
+  test('stay without one when iNaturalist has a fault, and are asked for again with the next record', async () => {
+    expect(await answered(() => new Response('', { status: 503 }))).toBe(2);
+    expect(await answered(() => new Response('', { status: 408 }))).toBe(2);
+  });
+
+  test('are all asked about when that matters, however many there are', async () => {
+    const ids = Array.from({ length: 36 }, (_, i) => i + 1);
+    const fetch = async (url: unknown) => {
+      const asked = new URL(String(url)).pathname.match(/^\/v2\/taxa\/(.+)/)?.[1];
+      const results = asked ? asked.split(',').map((id) => photos(Number(id), 'cc0')) : ids.map((id) => near(id, null));
+      return new Response(JSON.stringify({ total_results: results.length, results }));
+    };
+    const found = async (all: boolean) =>
+      (await shown(createApi({ gapMs: 0, fetch: fetch as typeof globalThis.fetch }), all)).filter((id) => id !== null).length;
+    expect(await found(true)).toBe(36);
+    expect(await found(false)).toBe(30);
+  });
+
+  test('are not passed off as having none after a fault, when that matters', async () => {
+    await expect(shown(server(() => new Response('', { status: 503 })).api, true)).rejects.toMatchObject({ status: 503 });
+    expect(await shown(server(() => new Response('{}', { status: 422 })).api, true)).toEqual([10, null, null]);
+  });
+
+  test('wait for another time when iNaturalist asks to slow down, refuses the sign-in or cannot be reached', async () => {
+    await expect(shown(server(() => new Response('', { status: 401 })).api)).rejects.toMatchObject({ kind: 'auth' });
+    await expect(shown(server(() => new Response('', { status: 429 })).api)).rejects.toMatchObject({ kind: 'busy' });
+    await expect(shown(server(() => { throw new TypeError('no connection'); }).api)).rejects.toMatchObject({ kind: 'offline' });
+  });
 });

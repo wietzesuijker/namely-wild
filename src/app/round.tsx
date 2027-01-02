@@ -47,7 +47,7 @@ export default function RoundScreen() {
     answer ? (
       <>
         <Reveal asked={answer} picture={picture} />
-        {feed ? <ToReport uuid={question.observation.uuid} /> : null}
+        {feed ? <View style={styles.words}><ToReport uuid={question.observation.uuid} /></View> : null}
       </>
     ) : (
       <View style={styles.ask}>

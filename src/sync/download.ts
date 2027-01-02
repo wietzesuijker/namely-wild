@@ -99,17 +99,21 @@ async function learn(store: Store, api: Api, ids: number[]) {
     await store.saveTaxa(await api.taxa(unknown.slice(i, i + TAXA_PER_REQUEST)));
 }
 
-/** Looks up what is recorded around one record. A practice record with too little to choose from leaves the feed. */
+/**
+ * Looks up what is recorded around one record. A practice record leaves the feed when there is too little to choose from,
+ * or when it shows a track or a feather where the choices show whole animals.
+ */
 async function lookUp(store: Store, api: Api, pack: Pack, o: Observation) {
   const practice = pack.kind === 'practice';
   const unfit = () => (practice ? store.dropRecord(pack.id, o.uuid) : store.saveNearby(o.uuid, [], NEAR_KM));
-  if (!o.location || (practice && !o.taxon)) return unfit();
+  if (!o.location || (practice && (!o.taxon || o.signOnly))) return unfit();
   const ancestors = await store.taxa(o.taxon?.ancestors ?? []);
   const within = lookupTaxon(o.taxon, ancestors);
   try {
     let radius = NEAR_KM;
-    let found = await api.nearby(o.location, within, radius);
-    if (found.length < FEW) found = await api.nearby(o.location, within, (radius = FAR_KM));
+    // Practice leaves out a record whose species have no photo, so there it has to be certain that they have none.
+    let found = await api.nearby(o.location, within, radius, practice);
+    if (found.length < FEW) found = await api.nearby(o.location, within, (radius = FAR_KM), practice);
     const kept = shortlist(found, pack.kind, o.taxon && speciesOf(o.taxon, ancestors));
     return kept ? store.saveNearby(o.uuid, kept, radius) : unfit();
   } catch (e) {

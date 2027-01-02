@@ -9,6 +9,7 @@ import { maskedSince } from '../core/hidden';
 import type { Decision, Observation, Taxon } from '../core/types';
 import type { DecisionRecord, Store } from '../db/store';
 import { photoFiles as files } from '../platform/photos';
+import { untouched } from '../platform/touch';
 import { cameWithinReach, timed } from '../sync/ahead';
 import { fillPack, removePack, runsLow, wantsFill } from '../sync/download';
 import { readAgain } from '../sync/fresh';
@@ -91,6 +92,7 @@ export function useLive<T>(query: (store: Store) => Promise<T>): T | undefined {
       while (stale && current) {
         stale = false;
         const next = await query(store);
+        await untouched();
         if (current) setValue(next);
       }
       running = false;
@@ -180,6 +182,7 @@ export function AppProvider({ store, initialLogin, children }: {
       again.wait = Math.min(again.wait * 2, RETRY_MAX_MS);
       missed.current.delete(packId);
     } finally {
+      await untouched();
       active.current.delete(packId);
       setFilling(new Set(active.current));
     }

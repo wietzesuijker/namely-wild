@@ -22,12 +22,13 @@ const related = (a: Taxon, b: Taxon) => a.id === b.id || a.ancestors.includes(b.
 
 /**
  * The commonest species that have a photo. For practice `own` is the species to find: it is always kept, and
- * the others are species that cannot be right as well. Null when it is missing or has too few others beside it.
+ * the others are species that cannot be right as well. Null when it or its photo is missing, or when it
+ * has too few others beside it.
  */
 export function shortlist(found: ChecklistEntry[], kind: PackKind, own: Taxon | null): ChecklistEntry[] | null {
   const shown = found.filter((e) => e.photo !== null);
   if (kind !== 'practice') return shown.slice(0, SHORTLIST);
-  const answer = found.find((e) => e.taxon.id === own?.id);
+  const answer = shown.find((e) => e.taxon.id === own?.id);
   if (!answer) return null;
   const others = shown.filter((e) => e.taxon.rank === 'species' && !related(e.taxon, answer.taxon)).slice(0, SHORTLIST - 1);
   return others.length < OTHERS ? null : [...others, answer].sort((a, b) => b.count - a.count);

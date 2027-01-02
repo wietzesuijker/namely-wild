@@ -174,11 +174,12 @@ export default function PackScreen() {
   const undoable = last?.feed === id ? last : null;
   const lastOne = undoable && data.decided.get(undoable.uuid);
   const why = unsaved === uuid && shown ? 'unsaved' : refused && [uuid, undoable?.uuid].includes(refused.uuid) ? refused.why : null;
+  const said = undoable && lastPick !== undefined ? justSaid(undoable.decision, lastPick) : '';
   const undoRow = why ? (
     <T as="small" tone="warn" accessibilityLiveRegion="polite" testID="refused">{text.refused[why]}</T>
   ) : undoable && lastPick !== undefined && lastOne?.state === 'pending' && lastOne.cutOff === null && (!mine || mine === lastOne) ? (
     <Actions key={undoable.uuid} accessibilityLiveRegion="polite">
-      <T as="small" style={!stack && styles.fill}>{justSaid(undoable.decision, lastPick)}</T>
+      <T as="small" style={!stack && styles.fill}>{shown && shown.uuid !== undoable.uuid ? text.pack.lastPhoto(said) : said}</T>
       <Button kind="plain" label={text.undo} icon={Undo2} testID="undo" onPress={() => void undo()} />
     </Actions>
   ) : null;

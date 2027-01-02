@@ -12,7 +12,7 @@ import { useBegin } from './begin';
 import type { Picture } from './questions';
 import { Button, T } from './primitives';
 import { readyFamily } from './ready';
-import { plainName, spoken } from './TaxonName';
+import { nameBeside, plainName, spoken } from './TaxonName';
 import { space, useLayout } from './theme';
 
 /** What a round leads to, then its photos, the missed ones first because those are worth another look. */
@@ -80,8 +80,8 @@ export function RoundEnd({ asked, picture, feed, again }: {
               accessibilityLabel={text.round.photoOf(plainName(a.question.species))}
             />
             <View style={styles.label}>
-              <T as="strong" {...spoken(a.question.species)}>{plainName(a.question.species)}</T>
-              <T as="small" tone="quiet">{a.matched ? text.round.wasMatched : a.pick ? text.names.youSaid(plainName(a.pick)) : text.round.youAsked}</T>
+              <T as="strong" {...spoken(a.question.species)}>{nameBeside(a.question.species, a.matched ? null : a.pick)}</T>
+              <T as="small" tone="quiet">{a.matched ? text.round.wasMatched : a.pick ? text.names.youSaid(nameBeside(a.pick, a.question.species)) : text.round.youAsked}</T>
             </View>
           </View>
         ))}

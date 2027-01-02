@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ApiError } from '../api/client';
+import { untouched } from '../platform/touch';
 import { text } from '../text';
 import { X } from './icons';
 import { Actions, Button, Card, Chip, IconButton, Input, Row, T } from './primitives';
@@ -23,7 +24,9 @@ export function useFinder(search: (q: string) => Promise<Found[]>) {
       setProblem(null);
       setBusy(true);
       try {
-        setFound({ query: typed, list: await search(typed) });
+        const list = await search(typed);
+        await untouched();
+        setFound({ query: typed, list });
       } catch (e) {
         if (!(e instanceof ApiError)) throw e;
         setProblem(text.couldNot[e.kind]);

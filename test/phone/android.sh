@@ -34,7 +34,7 @@ flow() {
 adb shell settings put global hide_error_dialogs 1
 
 # What people get when they update: the published app, in a build for this emulator that is signed like the new one.
-before=v0.2.0
+before=v0.2.1
 tools=$(mktemp -d)
 new=android/app/build/outputs/apk/release/app-release.apk
 get() { curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20 "$1" -o "$2"; }

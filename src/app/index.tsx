@@ -1,4 +1,5 @@
-import { Redirect, useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CLIENT_ID } from '../api/session';
@@ -22,6 +23,8 @@ export default function Home() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const home = useLive(loadHome);
+  // Kept here as well, because a full phone can't save that the first round was seen.
+  const [opened, setOpened] = useState(false);
   const names = useSentNames();
   const waits = useWaits();
   const { online, login } = useApp();
@@ -33,7 +36,7 @@ export default function Home() {
   const ground = useGround(photo, source ?? undefined, shown?.taxon);
 
   if (!home || !names || !waits || !picture) return null;
-  if (home.fresh) return <Redirect href="/round" />;
+  if (home.fresh && !opened) return <FirstRound onOpen={() => setOpened(true)} />;
 
   const settled = names.filter((n) => n.finished).length;
   const differ = names.filter((n) => n.unseen && n.result?.kind === 'disagreed').length;
@@ -51,7 +54,6 @@ export default function Home() {
     : asking > 0 && CLIENT_ID ? text.checkAndSend
       : going + home.sending > 0 && online ? text.home.onTheWay(going + home.sending)
         : home.sent > 0 ? text.home.seeWhatHappened : text.seeYourNames;
-  const met = home.species.filter((s) => home.matched.has(s.taxon.id)).length;
 
   return (
     <Stand colour={ground} screen style={[styles.fill, { paddingTop: insets.top }]}>
@@ -88,16 +90,34 @@ export default function Home() {
             {GROUP_KEYS.map((g) => <GroupTile key={g} group={g} width={stack ? 180 : 132} onPress={() => router.push({ pathname: '/new', params: { group: g } })} />)}
           </ScrollView>
         </View>
-        <View style={styles.wall}>
-          <View style={styles.section}>
-            <T as="heading">{met === 0 ? text.home.speciesToMeet : text.home.matched(met, home.species.length)}</T>
-            <T>{home.speciesNear ? text.home.speciesNear : text.home.speciesFirst}</T>
+        {home.matched > 0 ? (
+          <View style={styles.wall}>
+            <View style={styles.section}><T as="heading">{text.home.matched(home.matched)}</T></View>
+            <Wall species={home.met} among={[...home.met, ...home.toMeet]} met />
           </View>
-          <Wall species={home.species} matched={home.matched} />
-        </View>
+        ) : null}
+        {home.toMeet.length > 0 ? (
+          <View style={styles.wall}>
+            <View style={styles.section}>
+              <T as="heading">{text.home.speciesToMeet}</T>
+              <T>{home.speciesNear ? text.home.speciesNear : text.home.speciesFirst}</T>
+            </View>
+            <Wall species={home.toMeet} among={[...home.met, ...home.toMeet]} met={false} />
+          </View>
+        ) : null}
       </ScrollView>
     </Stand>
   );
+}
+
+/** Opens on top of Home, so that every way back from the first round ends here and not outside the app. */
+function FirstRound({ onOpen }: { onOpen(): void }) {
+  const router = useRouter();
+  useFocusEffect(useCallback(() => {
+    router.push('/round');
+    onOpen();
+  }, [router, onOpen]));
+  return null;
 }
 
 const styles = StyleSheet.create({

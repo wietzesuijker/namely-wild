@@ -66,6 +66,8 @@ export type Observation = {
   licence?: string | null;
   /** Missing from packs downloaded by early builds. */
   comments?: Comment[];
+  /** Marked as showing what an animal left behind, such as a track, and not the animal. Missing from early builds. */
+  signOnly?: boolean;
 };
 
 export type Decision =

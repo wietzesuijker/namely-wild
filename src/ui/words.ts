@@ -6,14 +6,14 @@ import type { Since } from '../core/since';
 import type { Decision, Identification, Observation, Taxon } from '../core/types';
 import type { BlindPick, DecisionRecord, SoFar } from '../db/store';
 import { dateLanguage, text } from '../text';
-import { plainName } from './TaxonName';
+import { nameBeside, plainName } from './TaxonName';
 
 /** What someone wrote on iNaturalist, without its markup. */
 export const written = (raw: string) => plain(raw, text.record.picture);
 export const describe = (d: Decision) => (d.kind === 'pass' ? text.names.passed : plainName(d.taxon));
 
 export const askFor = ({ choices: [a, b, ...more] }: Question) =>
-  (a && b && more.length === 0 ? text.round.aOrB(plainName(a.taxon), plainName(b.taxon)) : text.round.which);
+  (a && b && more.length === 0 ? text.round.aOrB(nameBeside(a.taxon, b.taxon), nameBeside(b.taxon, a.taxon)) : text.round.which);
 
 /** What to ask about a record that waits, without giving away what others called it. */
 export const waitingFor = ({ taxon }: Observation) =>

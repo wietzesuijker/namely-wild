@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError } from '../api/client';
 import type { Observation, Taxon } from '../core/types';
 import type { Store } from '../db/store';
+import { untouched } from '../platform/touch';
 import { text } from '../text';
 import { useApp, useLive } from './app-state';
 import { Globe, MessageSquare } from './icons';
@@ -83,7 +84,9 @@ export function NameSearch({ observation, packId, blind, unsaved, body, onBody, 
     setSearching(true);
     setProblem(null);
     try {
-      setRemote({ query: typed, taxa: await api.searchTaxa(typed) });
+      const taxa = await api.searchTaxa(typed);
+      await untouched();
+      setRemote({ query: typed, taxa });
     } catch (e) {
       if (!(e instanceof ApiError)) throw e;
       setProblem(e.kind === 'offline' ? text.name.unanswered : text.couldNot[e.kind]);

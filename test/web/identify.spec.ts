@@ -1,5 +1,5 @@
 import { expect, type Locator } from '@playwright/test';
-import { common, decide, downloaded, downloadPack, german, ground, hoverfly, named, nameIt, observation, openPack, save, saved, SETTLED_MS, signIn, startPack, test } from './inaturalist';
+import { common, decide, downloaded, downloadPack, german, ground, hoverfly, json, named, nameIt, observation, openPack, save, saved, SETTLED_MS, signIn, startPack, test } from './inaturalist';
 
 test('names a whole feed with no connection, then sends it', async ({ page, context, inat }) => {
   await signIn(page);
@@ -170,6 +170,30 @@ test('offers no way to take over the first name before a pick, in old feeds too'
   await expect(page.getByText('Nothing here yet')).toBeVisible();
 });
 
+// iPhone Safari sends no click for a tap during which a new button appears, and Playwright has no such rule.
+test('species that arrive during a tap wait until it is over', async ({ page }) => {
+  let answer = () => {};
+  const held = new Promise<void>((done) => { answer = done; });
+  // The last thing that the species wait for, a photo of the one without any.
+  await page.route('**/v2/taxa/*', async (route) => {
+    await held;
+    await route.fallback();
+  });
+  const asked = page.waitForRequest('**/v2/taxa/*', { timeout: SETTLED_MS });
+  await startPack(page);
+  await openPack(page);
+  await asked;
+  const touch = (type: string) => page.evaluate((t) => window.dispatchEvent(new Event(t)), type);
+  const choices = page.getByTestId(/^choice-/);
+
+  await touch('touchstart');
+  answer();
+  await page.waitForTimeout(600);
+  expect(await choices.count()).toBe(0);
+  await touch('click');
+  await expect(choices).toHaveCount(5);
+});
+
 test('offers the species near a record by photo, and none when they are too few to hide the first name', async ({ page }) => {
   await downloadPack(page);
   await openPack(page);
@@ -178,7 +202,7 @@ test('offers the species near a record by photo, and none when they are too few 
   await expect(page.getByTestId('name-it')).toHaveText('Another name');
   await page.waitForTimeout(500);
   await page.getByTestId(`choice-${german.id}`).click();
-  await expect(page.getByText(`${german.preferred_common_name}. The first name says the same.`)).toBeVisible();
+  await expect(page.getByText(`Last photo: ${german.preferred_common_name}. The first name says the same.`)).toBeVisible();
   await expect(page.getByText('2 of 4', { exact: true })).toBeVisible();
   await expect(page.getByTestId('name-it')).toHaveText('Search any name');
   await expect(page.getByTestId(/^choice-/)).toHaveCount(0);
@@ -265,7 +289,7 @@ test('searches all of iNaturalist for a name the pack lacks', async ({ page }) =
   await page.getByTestId('search-all').click();
   await expect(page.getByTestId('result-0')).toContainText(hoverfly.preferred_common_name);
   await expect(page.getByText(/iNaturalist did not answer/)).toHaveCount(0);
-  await expect(page.getByText(common.name)).toHaveCount(0);
+  await expect(page.getByTestId(/^result-/).filter({ hasText: common.name })).toHaveCount(0);
 });
 
 test('a double tap decides one observation', async ({ page }) => {
@@ -372,6 +396,21 @@ test('does not download everything when a typed group was never chosen', async (
   await page.getByTestId('download').click();
   await page.getByTestId('close-pack').click();
   await expect(page.getByTestId(`pack-${hoverfly.preferred_common_name}`)).toBeVisible();
+});
+
+test('someone who knows a place but no group gets everything there', async ({ page }) => {
+  await page.route(/\/v2\/search\?/, (route) => json(route, { total_results: 1, results: [{ place: { id: 77, display_name: 'Exmoor National Park' } }] }));
+  await page.goto('./new');
+  const place = page.getByLabel('Country, region or park', { exact: true });
+  await place.fill('exmoor');
+  await place.press('Enter');
+  await page.getByRole('button', { name: 'Exmoor National Park' }).click();
+  await expect(page.getByRole('radio', { name: 'A place' })).toBeChecked();
+  await expect(page.getByText('Exmoor National Park')).toBeVisible();
+  const asked = page.waitForRequest((r) => /\/v2\/observations\?/.test(r.url()) && new URL(r.url()).searchParams.get('place_id') === '77');
+  await page.getByTestId('download').click();
+  expect(new URL((await asked).url()).searchParams.has('taxon_id')).toBe(false);
+  await expect(page).toHaveURL(/\/pack\//);
 });
 
 test('the group form opens after another version saved a choice this one does not have', async ({ page }) => {

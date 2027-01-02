@@ -6,6 +6,7 @@ import { nextOfSet, ROUND, type Asked } from '../core/round';
 import type { Observation, Photo, Taxon } from '../core/types';
 import type { Store } from '../db/store';
 import { openPhoto } from '../platform/photos';
+import { untouched } from '../platform/touch';
 import { photoUrl } from '../core/photo';
 import { starterColours, starterFocus, starterPhotos } from '../starter';
 import { useApp, useLive } from './app-state';
@@ -60,7 +61,8 @@ const feed = (packId: string): Source => ({
       if (!up) return null;
       const near = (await store.nearby(up.observation.uuid))?.species ?? [];
       const truth = near.find((e) => e.taxon.id === up.species || up.observation.taxon!.ancestors.includes(e.taxon.id));
-      const offered = truth ? choices(up.observation.uuid, truth, near, width(answers), answers) : [];
+      // Without a picture among pictures, the right answer gives itself away.
+      const offered = truth?.photo ? choices(up.observation.uuid, truth, near, width(answers), answers) : [];
       if (truth && offered.length > 1) return { observation: up.observation, species: truth.taxon, choices: offered };
       queue.splice(queue.indexOf(up), 1);
     }
@@ -118,6 +120,7 @@ export function useRound(packId: string | undefined): Round {
     if (!waiting) return;
     const look = async () => {
       const found = await source.next(store, asked);
+      await untouched();
       if (found) setState((s) => (s.question === null && s.asked === asked ? { ...s, question: found, answer: null } : s));
     };
     void look();

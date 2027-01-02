@@ -5,7 +5,7 @@ import type { Photo, Taxon } from '../core/types';
 import { focus, type Picture } from './questions';
 import { T } from './primitives';
 import { plainName, spoken } from './TaxonName';
-import { space, useLayout, useTheme } from './theme';
+import { font, space, useLayout, useTheme } from './theme';
 
 /** From here on the photos go small beside the names, so that the record stays on the screen with them. Next to the record there is room. */
 const MANY = 6;
@@ -37,7 +37,10 @@ export function Choices({ choices, picture, onPick }: {
               style={many ? styles.thumb : styles.large}
             />
           ) : null}
-          <View style={[styles.name, many && styles.beside]}><T as="strong" android_hyphenationFrequency="full" {...spoken(taxon)}>{plainName(taxon)}</T></View>
+          <View style={[styles.name, many && styles.beside]}>
+            <T as="strong" android_hyphenationFrequency="full" {...spoken(taxon)}>{plainName(taxon)}</T>
+            {taxon.common ? <T as="small" tone="quiet" style={{ fontFamily: font.italic }}>{taxon.name}</T> : null}
+          </View>
         </Pressable>
       ))}
     </View>

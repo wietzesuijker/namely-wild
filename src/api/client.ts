@@ -1,13 +1,14 @@
 import type { z } from 'zod';
 import {
   checklistPage, countPage, FIELDS, identified, mePage, observation, observationsPage, packPage, placesPage, taxaPage,
+  taxonPhotosPage,
 } from './parse';
 import {
   checklistParams, observationParams, waitingParams, type Held, type PackFilter, type PackKind,
 } from '../core/filter';
 import type { Language } from '../core/language';
 import { AGENT } from '../platform/agent';
-import type { Decision, Observation, Position } from '../core/types';
+import type { ChecklistEntry, Decision, Observation, Photo, Position } from '../core/types';
 
 const BASE = 'https://api.inaturalist.org/v2';
 const TIMEOUT_MS = 20_000;
@@ -17,6 +18,8 @@ const COUNT_TIMEOUT_MS = 60_000;
 const NEAR_TIMEOUT_MS = 8_000;
 /** iNaturalist asks clients to stay near 60 requests a minute. */
 const MIN_GAP_MS = 1_000;
+/** The most species iNaturalist answers for with all their photos. */
+const PHOTOS_PER_REQUEST = 30;
 /** Observations are otherwise served from caches for five minutes, which hides names given since. */
 const FRESH = { ttl: '-1' };
 
@@ -117,6 +120,25 @@ export function createApi({ fetch: doFetch = fetch, token, locale = async () => 
     return parsed.data;
   }
 
+  /** Species without an open licence on their main photo, and the one to show instead. Records near each other share most of them. */
+  const instead = new Map<number, Photo | null>();
+
+  async function withPhotos(entries: ChecklistEntry[], all: boolean): Promise<ChecklistEntry[]> {
+    const ask = entries.filter((e) => !e.photo && !instead.has(e.taxon.id)).slice(0, PHOTOS_PER_REQUEST).map((e) => e.taxon.id);
+    if (ask.length > 0) {
+      try {
+        const page = await get(taxonPhotosPage, `/taxa/${ask.join(',')}`, { fields: FIELDS.taxonPhotos });
+        for (const id of ask) instead.set(id, page.results.find((t) => t.id === id)?.photo ?? null);
+      } catch (e) {
+        if (e instanceof ApiError && (e.kind === 'rejected' || e.kind === 'unreadable')) for (const id of ask) instead.set(id, null);
+        // After a fault on their side the species are still worth having. Without a connection, or when asked to slow down, it is no use to go on.
+        else if (all || !(e instanceof ApiError) || !(e.status === 408 || e.status >= 500)) throw e;
+      }
+    }
+    if (all && ask.length === PHOTOS_PER_REQUEST) return withPhotos(entries, all);
+    return entries.map((e) => (e.photo ? e : { ...e, photo: instead.get(e.taxon.id) ?? null }));
+  }
+
   return {
     /** The next records of a feed, after the ones it holds, and whether they are the last. */
     async pack(filter: PackFilter, size: number, signedIn: boolean, kind: PackKind = 'identify', held: Held | null = null) {
@@ -139,13 +161,16 @@ export function createApi({ fetch: doFetch = fetch, token, locale = async () => 
       }, COUNT_TIMEOUT_MS);
       return page.results;
     },
-    /** The species recorded most often around a position, within a taxon if one is given. */
-    async nearby(at: Position, taxonId: number | null, radiusKm: number) {
+    /**
+     * The species recorded most often around a position, within a taxon if one is given. With `all`, a fault that leaves
+     * some without the photo they may have is thrown.
+     */
+    async nearby(at: Position, taxonId: number | null, radiusKm: number, all = false) {
       const page = await get(checklistPage, '/observations/species_counts', {
         lat: String(at.lat), lng: String(at.lng), radius: String(radiusKm),
         ...(taxonId === null ? {} : { taxon_id: String(taxonId) }), per_page: '50', fields: FIELDS.checklist,
       });
-      return page.results;
+      return withPhotos(page.results, all);
     },
     /** How many confirmed records there are of a taxon around a position. */
     async confirmedNear(at: Position, taxonId: number, radiusKm: number): Promise<number> {

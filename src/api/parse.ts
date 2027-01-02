@@ -54,6 +54,10 @@ const position = z.string().nullish().catch(null).transform((s): Position | null
   return found ? { lat: Number(found[1]), lng: Number(found[2]) } : null;
 });
 
+const EVIDENCE = 22;
+/** Organism, gall and leaf mine. A gall or a mine is how its maker is known, and what the photos of the species show. */
+const ITSELF = [24, 29, 32];
+
 export const observation = z
   .object({
     id: z.number(),
@@ -87,12 +91,17 @@ export const observation = z
       )
       .nullish(),
     comments: z.array(comment).nullish(),
+    annotations: z.array(z.object({
+      controlled_attribute_id: z.number(), controlled_value_id: z.number(), vote_score: z.number().nullish(),
+    })).nullish().catch(null),
   })
   .transform((o): Observation => {
     // Observers can opt out of the community taxon; iNaturalist then compares IDs with the community's.
     const optedOut =
       o.prefers_community_taxon === false ||
       (o.user.prefers_community_taxa === false && o.prefers_community_taxon == null);
+    // One record can be marked as both the animal and its track. A mark that was voted down does not count.
+    const evidence = (o.annotations ?? []).filter((a) => a.controlled_attribute_id === EVIDENCE && (a.vote_score ?? 0) >= 0);
     return {
       id: o.id,
       uuid: o.uuid,
@@ -121,6 +130,7 @@ export const observation = z
       }] : []),
       comments: (o.comments ?? []).filter((c) => c !== null)
         .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)),
+      signOnly: evidence.length > 0 && !evidence.some((a) => ITSELF.includes(a.controlled_value_id)),
     };
   });
 
@@ -146,6 +156,11 @@ export const checklistPage = results(
   z.object({ count: z.number(), taxon: rawTaxon.extend({ default_photo: licensedPhoto }) })
     .transform((e): ChecklistEntry => ({ count: e.count, taxon: toTaxon(e.taxon), photo: e.taxon.default_photo ?? null })),
 );
+/** The first photo of each species that its licence lets others show. iNaturalist's main photo is often not one. */
+export const taxonPhotosPage = results(
+  z.object({ id: z.number(), taxon_photos: z.array(z.object({ photo: licensedPhoto })) })
+    .transform((t) => ({ id: t.id, photo: t.taxon_photos.find((p) => p.photo)?.photo ?? null })),
+);
 export const placesPage = results(
   z.object({ place: z.object({ id: z.number(), display_name: z.string() }).nullish() }),
 );
@@ -162,6 +177,7 @@ const TAXON = `(${TAXON_FIELDS})`;
 export const FIELDS = {
   taxon: TAXON,
   checklist: `(count:!t,taxon:(${TAXON_FIELDS},default_photo:(id:!t,url:!t,attribution:!t,license_code:!t)))`,
+  taxonPhotos: '(id:!t,taxon_photos:(photo:(id:!t,url:!t,attribution:!t,license_code:!t)))',
   place: '(place:(id:!t,display_name:!t))',
   me: '(id:!t,login:!t)',
   observation:
@@ -169,5 +185,6 @@ export const FIELDS = {
     `prefers_community_taxon:!t,user:(id:!t,login:!t,prefers_community_taxa:!t),taxon:${TAXON},` +
     `community_taxon:${TAXON},photos:(id:!t,url:!t,attribution:!t),identifications:(id:!t,uuid:!t,` +
     `current:!t,disagreement:!t,vision:!t,created_at:!t,body:!t,hidden:!t,user:(id:!t,login:!t),taxon:${TAXON}),` +
-    `comments:(id:!t,uuid:!t,hidden:!t,created_at:!t,body:!t,user:(id:!t,login:!t)))`,
+    `comments:(id:!t,uuid:!t,hidden:!t,created_at:!t,body:!t,user:(id:!t,login:!t)),` +
+    `annotations:(controlled_attribute_id:!t,controlled_value_id:!t,vote_score:!t))`,
 };
